@@ -17,7 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Tap this repository
-        run: brew tap dil-eight/tap "$GITHUB_WORKSPACE"
+        run: |
+          brew tap dil-eight/tap "$GITHUB_WORKSPACE"
+          brew trust --cask dil-eight/tap/runnir
       - name: Style
         run: brew style dil-eight/tap
       - name: Audit
