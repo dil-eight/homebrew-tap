@@ -24,8 +24,10 @@ jobs:
           brew trust --cask dil-eight/tap/runnir
       - name: Style
         run: brew style dil-eight/tap
+      # No --online: that audit rejects GitHub pre-releases, and every Runnir version is one until 1.0.
+      # The install below downloads the file and checks its sha256.
       - name: Audit
-        run: brew audit --cask --online --strict dil-eight/tap/runnir
+        run: brew audit --cask --strict dil-eight/tap/runnir
       - name: Install
         run: brew install --cask dil-eight/tap/runnir
       - name: Check the installed app
