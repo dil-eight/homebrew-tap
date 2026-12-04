@@ -1,0 +1,37 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  cask:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tap this repository
+        run: brew tap dil-eight/tap "$GITHUB_WORKSPACE"
+      - name: Style
+        run: brew style dil-eight/tap
+      - name: Audit
+        run: brew audit --cask --online --strict dil-eight/tap/runnir
+      - name: Install
+        run: brew install --cask dil-eight/tap/runnir
+      - name: Check the installed app
+        run: |
+          set -eu
+          app=/Applications/Runnir.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute --verbose=4 "$app"
+          xcrun stapler validate "$app"
+          defaults read "$app/Contents/Info" CFBundleIdentifier | grep -x com.runnir.app
+          defaults read "$app/Contents/Info" CFBundleShortVersionString
+      - name: Uninstall
+        run: brew uninstall --cask --zap dil-eight/tap/runnir

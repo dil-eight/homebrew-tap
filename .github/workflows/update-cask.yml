@@ -1,0 +1,48 @@
+name: Update cask
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read the newest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          # Newest published release, pre-releases included (the API lists newest first).
+          rel=$(gh api repos/dil-eight/runnir/releases --jq '[.[] | select(.draft | not)] | first')
+          tag=$(printf '%s' "$rel" | jq -r .tag_name)
+          case $tag in v[0-9]*) ;; *) echo "::error::unexpected tag $tag"; exit 1 ;; esac
+          version=${tag#v}
+          sha=$(printf '%s' "$rel" | jq -r --arg n "Runnir-$tag.dmg" '.assets[] | select(.name == $n) | .digest // empty')
+          sha=${sha#sha256:}
+          if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::notice::$tag has no Runnir-$tag.dmg with a SHA-256 yet; nothing to update"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          current=$(sed -n 's/^  version "\(.*\)"$/\1/p' Casks/runnir.rb)
+          if [ "$current" = "$version" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sed -i "s/^  version \".*\"$/  version \"$version\"/; s/^  sha256 \".*\"$/  sha256 \"$sha\"/" Casks/runnir.rb
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Commit
+        if: steps.release.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "runnir ${{ steps.release.outputs.version }}"
+          git push
