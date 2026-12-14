@@ -16,7 +16,7 @@ The `runnir` command line works with or without the app, on macOS and Linux:
 brew install dil-eight/tap/runnir-cli
 ```
 
-The formula installs the signed archive of the same release: `runnir`, the `act` it runs jobs with and, on a Mac, the Keychain helper that lets it use the app's GitHub sign-in and saved values. See [Command line](https://www.runnir.com/docs/command-line) for what it does.
+The formula installs the archive of the same release: `runnir`, the `act` it runs jobs with and, on a Mac, the signed and notarized Keychain helper that lets it use the app's GitHub sign-in and saved values. See [Command line](https://www.runnir.com/docs/command-line) for what it does.
 
 ## Update and remove
 
