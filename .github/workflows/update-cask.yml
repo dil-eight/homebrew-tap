@@ -50,7 +50,12 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -eu
-          current=$(sed -n 's/^  version "\(.*\)"$/\1/p' Formula/runnir-cli.rb)
+          # The formula has no version line: Homebrew reads it from the urls.
+          current=$(sed -n 's|^ *url "https://github.com/dil-eight/runnir/releases/download/v\([^/]*\)/.*|\1|p' Formula/runnir-cli.rb | sort -u)
+          if [ "$(wc -l <<< "$current")" != 1 ] || [ -z "$current" ]; then
+            echo "::error::the formula's urls do not name one version"
+            exit 1
+          fi
           if [ "$current" = "$VERSION" ]; then
             exit 0
           fi
@@ -74,7 +79,8 @@ jobs:
             mv "$RUNNER_TEMP/runnir-cli.rb" Formula/runnir-cli.rb
             grep -Fq "sha256 \"${digests[$platform]}\"" Formula/runnir-cli.rb || { echo "::error::no url for $platform in the formula"; exit 1; }
           done
-          sed -i "s/^  version \".*\"$/  version \"$VERSION\"/" Formula/runnir-cli.rb
+          current_re=${current//./\\.}
+          sed -i "s|/v$current_re/runnir-cli-$current_re-|/v$VERSION/runnir-cli-$VERSION-|" Formula/runnir-cli.rb
           echo "changed=true" >> "$GITHUB_OUTPUT"
       - name: Commit
         if: steps.cask.outputs.changed == 'true' || steps.formula.outputs.changed == 'true'
