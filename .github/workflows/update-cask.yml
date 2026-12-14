@@ -1,4 +1,4 @@
-name: Update cask
+name: Update cask and formula
 
 on:
   schedule:
@@ -20,29 +20,68 @@ jobs:
         run: |
           set -eu
           # Newest published release, pre-releases included (the API lists newest first).
-          rel=$(gh api repos/dil-eight/runnir/releases --jq '[.[] | select(.draft | not)] | first')
-          tag=$(printf '%s' "$rel" | jq -r .tag_name)
+          gh api repos/dil-eight/runnir/releases --jq '[.[] | select(.draft | not)] | first' > "$RUNNER_TEMP/release.json"
+          tag=$(jq -r .tag_name "$RUNNER_TEMP/release.json")
           case $tag in v[0-9]*) ;; *) echo "::error::unexpected tag $tag"; exit 1 ;; esac
-          version=${tag#v}
-          sha=$(printf '%s' "$rel" | jq -r --arg n "Runnir-$tag.dmg" '.assets[] | select(.name == $n) | .digest // empty')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      - name: Cask
+        id: cask
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -eu
+          sha=$(jq -r --arg n "Runnir-$TAG.dmg" '.assets[] | select(.name == $n) | .digest // empty' "$RUNNER_TEMP/release.json")
           sha=${sha#sha256:}
-          if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$'; then
-            echo "::notice::$tag has no Runnir-$tag.dmg with a SHA-256 yet; nothing to update"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
+          if ! grep -Eqx '[0-9a-f]{64}' <<< "$sha"; then
+            echo "::notice::$TAG has no Runnir-$TAG.dmg with a SHA-256 yet; the cask stays"
             exit 0
           fi
           current=$(sed -n 's/^  version "\(.*\)"$/\1/p' Casks/runnir.rb)
-          if [ "$current" = "$version" ]; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
+          if [ "$current" = "$VERSION" ]; then
             exit 0
           fi
-          sed -i "s/^  version \".*\"$/  version \"$version\"/; s/^  sha256 \".*\"$/  sha256 \"$sha\"/" Casks/runnir.rb
+          sed -i "s/^  version \".*\"$/  version \"$VERSION\"/; s/^  sha256 \".*\"$/  sha256 \"$sha\"/" Casks/runnir.rb
           echo "changed=true" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Formula
+        id: formula
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -eu
+          current=$(sed -n 's/^  version "\(.*\)"$/\1/p' Formula/runnir-cli.rb)
+          if [ "$current" = "$VERSION" ]; then
+            exit 0
+          fi
+          # Read all four digests first, so the formula changes only when every archive is there.
+          declare -A digests
+          for platform in darwin-arm64 darwin-amd64 linux-arm64 linux-amd64; do
+            digest=$(jq -r --arg n "runnir-cli-$VERSION-$platform.tar.gz" '.assets[] | select(.name == $n) | .digest // empty' "$RUNNER_TEMP/release.json")
+            digest=${digest#sha256:}
+            if ! grep -Eqx '[0-9a-f]{64}' <<< "$digest"; then
+              echo "::notice::v$VERSION has no runnir-cli-$VERSION-$platform.tar.gz with a SHA-256 yet; the formula stays"
+              exit 0
+            fi
+            digests[$platform]=$digest
+          done
+          for platform in "${!digests[@]}"; do
+            # The sha256 on the line after the url of this platform's archive.
+            awk -v p="-$platform.tar.gz\"" -v d="${digests[$platform]}" '
+              found && /^ *sha256 "/ { sub(/sha256 "[^"]*"/, "sha256 \"" d "\""); found = 0 }
+              index($0, p) { found = 1 }
+              { print }' Formula/runnir-cli.rb > "$RUNNER_TEMP/runnir-cli.rb"
+            mv "$RUNNER_TEMP/runnir-cli.rb" Formula/runnir-cli.rb
+            grep -Fq "sha256 \"${digests[$platform]}\"" Formula/runnir-cli.rb || { echo "::error::no url for $platform in the formula"; exit 1; }
+          done
+          sed -i "s/^  version \".*\"$/  version \"$VERSION\"/" Formula/runnir-cli.rb
+          echo "changed=true" >> "$GITHUB_OUTPUT"
       - name: Commit
-        if: steps.release.outputs.changed == 'true'
+        if: steps.cask.outputs.changed == 'true' || steps.formula.outputs.changed == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "runnir ${{ steps.release.outputs.version }}"
+          git commit -am "runnir $VERSION"
           git push
