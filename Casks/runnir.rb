@@ -1,6 +1,6 @@
 cask "runnir" do
-  version "0.1.0-alpha.5"
-  sha256 "323f215d631272aee9b13dbc5246992ffc83f440561941d3c453c980e98a1574"
+  version "0.1.0-alpha.6"
+  sha256 "dba2696a9ab2b043005d6135604d5197e54a00b88fdbf4bda541b2776228b5a1"
 
   url "https://github.com/dil-eight/runnir/releases/download/v#{version}/Runnir-v#{version}.dmg"
   name "Runnir"
