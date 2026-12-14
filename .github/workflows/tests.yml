@@ -57,7 +57,9 @@ jobs:
         if: runner.os == 'Linux'
         run: echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
       - name: Tap this repository
-        run: brew tap dil-eight/tap "$GITHUB_WORKSPACE"
+        run: |
+          brew tap dil-eight/tap "$GITHUB_WORKSPACE"
+          brew trust --formula dil-eight/tap/runnir-cli
       - name: Style
         run: brew style dil-eight/tap
       # No --online, for the same reason as the cask: Runnir releases are pre-releases until 1.0.
